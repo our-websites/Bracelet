@@ -77,7 +77,9 @@ global kv_client
 if KV == True:
     try:
         from cloudflare import Cloudflare
-        kv_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database # No clue if we'll use D1 or KV from Cloudflare.
+        KV_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database # We've decided on using D1 instead of KV, it seems easier to work with for users, aswell as KV is very limited on what it can and can't do.
+        KV_SQL = "CREATE TABLE BraceletKV;" # W.I.P
+        KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), sql=KV_SQL)
     except Exception as e:
         KV = False
         if DEBUG == True:
@@ -136,18 +138,18 @@ def SyncMembers():
 @bot.on("ready")
 def on_bot_start(bot_data):
     try:
-        bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
+        bot.set_status("dnd", f"Checking The Presence Of {SyncMembers()} {'User' if SyncMembers() == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception as e:
         if DEBUG == True:
             print(f"[Bracelet] Status Set Error: {e}")
         pass
     bot.is_ready = True
     API_INFO["Members"] = SyncMembers()
-    if KV == True and kv_client:
+    if KV == True and KV_client:
         for m in API_INFO['Servers'][0]['Members']:
             if DEBUG == True:
                 print(m)
-            kv_client.query(database_id=os.environ.get("CLOUDFLARE_DATABSE_ID"), sql=f"INSERT INTO 'Bracelet KV' ('UserID') VALUES({m['id']}) ON CONFLICT DO NOTHING")
+            KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABSE_ID"), sql=f"INSERT INTO 'Bracelet KV' ('UserID') VALUES({m['id']}) ON CONFLICT DO NOTHING")
 
 @bot.on("member_join")
 def Member_Join():
@@ -169,7 +171,9 @@ def pretty_format(data: BraceletData):
     if str(bot.me['id']) == str(data['user']['id']):
         data['status'] = "online"
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
-    data['kv'] = bracelet_kv(data['user']['id']) if KV == True else {}
+    data['kv'] = bracelet_kv(data['user']['id']) if KV == True else "KV is not setup or enabled in this Bracelet Instance."
+    if data['kv'] == None:
+        return None
     for badge in data['user']['badges']:
         if badge == ('bot' or 'verified_bot'):
             data['user']['object'] = 'bot'
@@ -200,6 +204,14 @@ def bracelet_data(UserID=None, Username=None):
     return info
 
 def bracelet_kv(UID):
+    if KV == False:
+        return None
+    kv_data = {}
+    try:
+        kv_data = KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), sql=f"SELECT KV FROM 'Bracelet KV' WHERE UserID = {UID}")
+    except Exception as e:
+        print("[Bracelet]", e)
+        return None
     return {"COMING": "SOON"}
 
 @bot.command("test", "Test Command Until We Actually Code This")
@@ -219,7 +231,7 @@ def bracelet_command(msg):
 
 @bot.command("set", "Coming Soon!")
 def set_kv(msg):
-    msg.ephemeral("W.I.P")
+    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is disabled or not setup on this Bracelet Instance.")
 
 @bot.command("get", "Coming Soon!")
 def get_kv(msg):
@@ -248,11 +260,14 @@ def index():
     if API_BASE_URL == BASE_URL:
         return api_index()
     else:
-        return redirect(API_BASE_URL) # Will be making a landing page at some point, for now it's just a redirect!
+        return render_template("bracelet.html", m=f"{API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'}", s=f"{len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'}", url=BASE_URL, aurl=API_BASE_URL, year=time.gmtime().tm_year)
+        #return redirect(API_BASE_URL) # Will be making a landing page at some point, for now it's just a redirect!
 
 @app.route("/", methods=["GET", "HEAD"], subdomain="api")
 def api_index():
-    API_RESPONSE = "Bracelet API Is Still Starting Up"
+    if request.method == "HEAD":
+        return "", 200 # Allow People to HEAD the API to check it's status.
+    API_RESPONSE = "This Bracelet Instance is Still Starting Up."
     if bot.is_ready:
         API_RESPONSE = {"info": "Bracelet provides Yapin presences as an API. Find out more here: https://github.com/our-websites/bracelet","yapin_invite": VARS["INVITE_URL"],"monitored_user_count": API_INFO["Members"]}
     return jsonify({"data": API_RESPONSE, "success": True})
@@ -330,7 +345,10 @@ def favicon():
     return redirect("/static/favicon.ico")
 
 def start_bot():
-    bot.run()
+    try:
+        bot.run()
+    except Exception as e:
+        return "[yapper] Failed to Start Bot, either Yapin' is down or you don't have internet."
 
 def syncer():
     try:
