@@ -189,8 +189,8 @@ def generate_key(msg):
     msg.ephemeral("W.I.P")
 
 @app.route("/<subdomains>", methods=["GET"], subdomain="<subdomain>")
-def nf_1(subdomain):
-    return not_found(nf)
+def nf_1(subdomains):
+    return not_found(subdomains)
 
 @app.route("/", methods=["GET"], subdomain="<subdomain>")
 def nf_2(subdomain):
