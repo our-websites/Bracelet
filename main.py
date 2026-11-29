@@ -84,6 +84,10 @@ telemetry.enable(bot, interval=300)
 def on_bot_start(bot_data):
     bot.is_ready = True
     API_INFO["Members"] = SyncMembers()
+    try:
+        bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
+    except Exception as e:
+        print(f"[Bracelet] Status Set Error: {e}")
 
 @bot.on("member_join")
 def Member_Join():
@@ -92,14 +96,14 @@ def Member_Join():
 @bot.on("test")
 def test_event():
     API_INFO["Members"] = SyncMembers()
-    print(f"[Bracelet] Recieved Test Event! There Are Currently {API_INFO['Members']} User(s) Being Monitored.")
+    print(f"[Bracelet] Recieved Test Event! There Are Currently {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Being Monitored By Bracelet.")
 
 @bot.on("member_leave")
 def Member_Left():
     API_INFO["Members"] = SyncMembers()
 
 def bracelet_data(UserID=None, Username=None):
-    print(UserID, Username)
+    print("[Bracelet] Searching For:", UserID, Username)
     if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
     if Username:
         info = {"data": f'Not Implemented Yet ({Username})', "success": False}
@@ -142,7 +146,7 @@ def SyncServers():
         for asrv in servers:
             if str(asrv['id']) == str(srv['id']):
                 Servers.pop(Servers.index(srv))
-    print(f"There are {len(Servers)} Server(s) that aren't approved.")
+    print(f"[Bracelet] There are {len(Servers)} {'Server' if len(Servers) == 1 else 'Servers'} that aren't approved.")
     return servers
 
 def SyncMembers():
@@ -154,9 +158,10 @@ def SyncMembers():
         count = 0
         for srv in API_INFO["Servers"]:
             srv_data = bot.member_counts(srv.get('id'))
-            print(f"[Bracelet] {srv.get('name', 'Unknown Server')}: {srv_data.get('member_count', 0)} User(s) Monitored.")
+            print(f"[Bracelet] {srv.get('name', 'Unknown Server')}: {srv_data.get('member_count', 0)} {'User' if srv_data.get('member_count', 0) == 1 else 'Users'} Monitored.")
             count += srv_data.get("member_count", 0)
-        print(f"[Bracelet] Total Monitored User Count: {count}")
+        print("[Bracelet] Total Monitored Count:", f"{count} {'User' if count == 1 else 'Users'}")
+        print("[Bracelet] Total Monitored/Approved Servers:",  f"{len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'}")
         return count
     else:
         print("[Bracelet] No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?")
@@ -242,6 +247,11 @@ def serve_static(file):
     except Exception:
         return "File Not Found", 404
 
+@app.route("/favicon.ico", methods=["GET"], subdomain="api")
+@app.route("/favicon.ico", methods=["GET"])
+def favicon():
+    return redirect("/static/favicon.ico")
+
 def start_bot():
     bot.run()
 
@@ -250,8 +260,8 @@ def syncer():
         while True:
             time.sleep(30) # Sync every 30 seconds.
             API_INFO["Members"] = SyncMembers()
-            #print(f"[Bracelet] {len(API_INFO['Servers'])} Server(s) and {API_INFO['Members']} Member(s) Synced Successfully!")
-            bot.set_status(f"Checking The Presence Of {len(API_INFO['Members'])} {User if len(API_INFO['Members'] == 1 else Users} In {len(API_INFO['Servers']} {Server if len(API_INFO['Servers']) == 1 else Servers}, Using Bracelet.")})
+            print(f"[Bracelet] {len(API_INFO['Servers'])} Server(s) and {API_INFO['Members']} Member(s) Synced Successfully!")
+            bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception:
         pass
 
