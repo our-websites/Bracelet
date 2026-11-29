@@ -172,10 +172,10 @@ def SyncMembers():
 def test(msg):
     msg.ephemeral("Test Worked!")
 
-@bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "value": "self", "required": False}])
+@bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "required": False}])
 def bracelet_command(msg):
     print(msg.options)
-    if msg.options['user'] == "self":
+    if msg.options == {}:
         msg.options['user'] = msg.author_id
     data = bracelet_data(UserID=msg.options['user'])
     data = data['data'] # We don't need to pass in the WHOLE JSON table, I will eventually make this an embed dw. (If I ever learn how to make a nice looking embed.) Feel free to open a PR adding a embed.
