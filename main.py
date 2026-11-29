@@ -3,6 +3,7 @@ from pathlib import Path
 from threading import Thread
 from dotenv import load_dotenv
 from yapper import telemetry
+from flask_cors import CORS
 from flask import Flask, render_template, jsonify, request, send_file, redirect
 
 load_dotenv()
@@ -73,6 +74,8 @@ if KV == (True or "true"):
     kv_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")) # No clue if we'll use D1 or KV from Cloudflare.
 
 app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
+
+CORS(app)
 
 app.config["SERVER_NAME"] = BASE_URL_STRIPPED
 

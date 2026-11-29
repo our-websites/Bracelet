@@ -1,4 +1,5 @@
 yapper.py
 flask
 cloudflare
-dotenv
+python-dotenv
+flask-cors
