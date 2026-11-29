@@ -1,4 +1,4 @@
-<img src="https://r2cdn.dstn.to/lanyard/logo.png" alt="Bracelet Logo" width="300"/>
+<img src="https://our-websites.github.io/cdn.shapes.lol/bracelet/logo.png" alt="Bracelet Logo" width="300"/>
 
 # 🏷️ Expose your Yapin' presence to a RESTful API in less than 10 seconds
 
@@ -52,7 +52,8 @@ Example response:
       "username": "leandre",
       "badges":[
       	"bot_dev",
-      	"bug_hunter"
+      	"bug_hunter",
+        "streak_30"
       ]
       "id": "USER_ID_HERE",
       "avatar_url": "https://files.yapper.website/avatars/AVATAR_HASH_HERE"
@@ -86,7 +87,7 @@ The Bracelet KV is a a dynamic, real-time key->value store which is added to the
 > If you just want to display your Yapin' presence on a website or read it through the API, you do not need an API key.
 > You only need an API key to manage custom key/value data in your Bracelet KV store. Keep it private and never include it in frontend code.
 
-DM the Yapin' bot ([`Bracelet#9298`](https://www.yapin.gg/invite/bracelet)) with `/apikey` or use it in the [Server](https://www.yapin.gg/invite/bracelet) to get your API key.
+DM the Yapin' bot ([`Bracelet#9298`](https://www.yapin.gg/bot/7469da9e-d0ba-4046-8a3a-09d09f22745b)) with `/apikey` or use it in the [Server](https://www.yapin.gg/invite/bracelet) to get your API key.
 
 When making Bracelet KV API requests, set an `Authorization` header with the API key you received from the Bracelet bot as the value.
 
