@@ -119,7 +119,7 @@ def bracelet_kv(UID):
 
 def pretty_format(data: BraceletData):
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
-    data['user']['kv'] = bracelet_kv(data['user']['id']) if KV == True else {}
+    data['kv'] = bracelet_kv(data['user']['id']) if KV == True else {}
     for badge in data['user']['badges']:
         if badge == ('bot' or 'verified_bot'):
             data['user']['object'] = 'bot'
