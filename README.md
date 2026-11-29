@@ -42,25 +42,29 @@ Example response:
 
 ```json
 {
-  "success": true,
   "data": {
-    // Bracelet KV
     "kv": {
-      "location": "Dover, DE"
-    },
-    "user": {
-      "username": "leandre",
-      "badges":[
-      	"bot_dev",
-      	"bug_hunter",
-        "streak_30"
-      ]
-      "id": "USER_ID_HERE",
-      "avatar_url": "https://files.yapper.website/avatars/AVATAR_HASH_HERE"
-      "banner_url": "https://files.yapper.website/banners/BANNER_HASH_HERE"
+        "Location": "Dover, DE"
     },
     "status": "online",
-  }
+    "user": {
+      "avatar_url": "https://files.yapper.website/avatars/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793004658462-e2crn9-t.webp",
+      "badges": [
+        "bug_hunter",
+        "bot_dev",
+        "streak_30"
+      ],
+      "banner_url": "https://files.yapper.website/banners/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793002730758-40xxfw.webp",
+      "bio": "Just a small developer/youtuber",
+      "created_at": "2026-10-18T23:16:54.187369+00:00",
+      "display_name": "LeAndre",
+      "id": "448b2ed4-d03e-4dee-857c-14e03d3f688c",
+      "object": "user",
+      "pronouns": "he/him",
+      "username": "leandre"
+    }
+  },
+  "success": true
 }
 ```
 
