@@ -119,7 +119,7 @@ def bracelet_kv(UID):
 
 def pretty_format(data: BraceletData):
     # Set "status" to "online" if the bot itself is being requested.
-    if bot.me[0]['id'] == data['user']['id']:
+    if str(bot.me['id']) == str(data['user']['id']):
         data['status'] == "online"
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
     data['kv'] = bracelet_kv(data['user']['id']) if KV == True else {}
