@@ -108,7 +108,7 @@ def bracelet_data(UserID=None, Username=None):
     if Username:
         info = {"data": f'Not Implemented Yet ({Username})', "success": False}
     elif UserID:
-        info = pretty_format({"status": "offline" ,"user": bot.user(UserID), "kv": {}})
+        info = pretty_format({"status": "unknown" ,"user": bot.user(UserID), "kv": {}})
         #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
     else:
         info = {"data": "No Data Found Or Provided.", "success": False}
@@ -118,6 +118,9 @@ def bracelet_kv(UID):
     return {"COMING": "SOON"}
 
 def pretty_format(data: BraceletData):
+    # Set "status" to "online" if the bot itself is being requested.
+    if bot.me[0]['id'] == data['user']['id']:
+        data['status'] == "online"
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
     data['kv'] = bracelet_kv(data['user']['id']) if KV == True else {}
     for badge in data['user']['badges']:
