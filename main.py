@@ -188,9 +188,9 @@ def get_kv(msg):
 def generate_key(msg):
     msg.ephemeral("W.I.P")
 
-@app.route("/<subdomains>", methods=["GET"], subdomain="<subdomain>")
-def nf_1(subdomains):
-    return not_found(subdomains)
+@app.route("/<page>", methods=["GET"], subdomain="<subdomain>")
+def nf_1(page, subdomain):
+    return not_found(subdomain)
 
 @app.route("/", methods=["GET"], subdomain="<subdomain>")
 def nf_2(subdomain):
@@ -224,7 +224,7 @@ def api_index():
 @app.route("/v1/users/<UserID>", methods=["GET"], subdomain="api")
 def bracelet_api(UserID):
     #print(bot.me)
-    data = {"data": "An Error Occurred If You See This, or Bracelet isn't configured properly. Consider checking that you have a approved server set in your environment/.env!", "success": False}
+    data = {"data": "An error occurred if you see this, or Bracelet isn't configured properly. Consider checking that you have a approved server set in your environment/.env!", "success": False}
     MemberData = None
     for server in API_INFO['Servers']:
         ServerMembers = bot.members(server.get('id'))
@@ -239,7 +239,7 @@ def bracelet_api(UserID):
         pass
     return jsonify(data)
 
-@app.route("/<file>", methods=["GET"])
+@app.route("/static/<file>", methods=["GET"])
 def serve_static(file):
     try:
         return send_file(f"{MAIN_DIR / 'static'}/{file}")
@@ -252,10 +252,11 @@ def start_bot():
 def syncer():
     try:
         while True:
-            time.sleep(60) # Sync every minute.
+            time.sleep(30) # Sync every 30 seconds.
             API_INFO["Members"] = SyncMembers()
             #print(f"[Bracelet] {len(API_INFO['Servers'])} Server(s) and {API_INFO['Members']} Member(s) Synced Successfully!")
-    except KeyboardInterrupt:
+            bot.set_status(f"Checking The Presence Of {len(API_INFO['Members'])} {User if len(API_INFO['Members'] == 1 else Users} In {len(API_INFO['Servers']} {Server if len(API_INFO['Servers']) == 1 else Servers}, Using Bracelet.")})
+    except Exception:
         pass
 
 Thread(target=syncer, daemon=True).start()
