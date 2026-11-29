@@ -188,17 +188,13 @@ def get_kv(msg):
 def generate_key(msg):
     msg.ephemeral("W.I.P")
 
-@app.route("/<page>", methods=["GET"], subdomain="<subdomain>")
-def nf_1(page, subdomain):
-    return not_found(subdomain)
-
-@app.route("/", methods=["GET"], subdomain="<subdomain>")
-def nf_2(subdomain):
+@app.route("/<nf>", methods=["GET"], subdomain="<subdomain>")
+def nf_1(subdomain):
     return not_found(subdomain)
 
 @app.errorhandler(404)
-def nf_3(nf3):
-    return not_found(nf3)
+def nf_2(nf2):
+    return not_found(nf2)
 
 def not_found(subdomain):
     if subdomain == "api":
