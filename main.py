@@ -120,7 +120,7 @@ def bracelet_kv(UID):
 def pretty_format(data: BraceletData):
     # Set "status" to "online" if the bot itself is being requested.
     if str(bot.me['id']) == str(data['user']['id']):
-        data['status'] == "online"
+        data['status'] = "online"
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
     data['kv'] = bracelet_kv(data['user']['id']) if KV == True else {}
     for badge in data['user']['badges']:
@@ -177,7 +177,7 @@ def test(msg):
 
 @bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "required": False}])
 def bracelet_command(msg):
-    print(msg.options)
+    print("[Bracelet] /bracelet command options:", msg.options)
     if msg.options == {}:
         msg.options['user'] = msg.author_id
     data = bracelet_data(UserID=msg.options['user'])
@@ -227,7 +227,6 @@ def api_index():
 @app.route("/api/v1/users/<UserID>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
 @app.route("/v1/users/<UserID>", methods=["GET"], subdomain="api")
 def bracelet_api(UserID):
-    #print(bot.me)
     data = {"data": "An error occurred if you see this, or Bracelet isn't configured properly. Consider checking that you have a approved server set in your environment/.env!", "success": False}
     MemberData = None
     for server in API_INFO['Servers']:
