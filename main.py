@@ -115,7 +115,7 @@ def bracelet_data(UserID=None, Username=None):
     return info
 
 def bracelet_kv(UID):
-    return {}
+    return {"COMING": "SOON"}
 
 def pretty_format(data: BraceletData):
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
@@ -172,7 +172,7 @@ def SyncMembers():
 def test(msg):
     msg.ephemeral("Test Worked!")
 
-@bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "value": "self", "required": True}])
+@bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "value": "self", "required": False}])
 def bracelet_command(msg):
     print(msg.options)
     if msg.options['user'] == "self":
