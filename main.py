@@ -194,7 +194,7 @@ def generate_key(msg):
     msg.ephemeral("W.I.P")
 
 @app.route("/<nf>", methods=["GET"], subdomain="<subdomain>")
-def nf_1(subdomain):
+def nf_1(nf, subdomain):
     return not_found(subdomain)
 
 @app.errorhandler(404)
@@ -260,7 +260,7 @@ def syncer():
         while True:
             time.sleep(30) # Sync every 30 seconds.
             API_INFO["Members"] = SyncMembers()
-            print(f"[Bracelet] {len(API_INFO['Servers'])} Server(s) and {API_INFO['Members']} Member(s) Synced Successfully!")
+            print(f"[Bracelet] Successfully Synced Members And Servers!")
             bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception:
         pass
