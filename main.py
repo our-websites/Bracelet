@@ -36,7 +36,7 @@ envs = {
     "SERVER_PORT": True,
     "KV": True,
     "CLOUDFLARE_API_TOKEN": False, # Required if you enable KV support.
-    "CLOUDFLARE_KV_NAMESPACE": False, # Required if you enable KV support.
+    "CLOUDFLARE_DATABASE_ID": False, # Required if you enable KV support.
     "TELEMETRY_KEY": False
 }
 
@@ -65,13 +65,17 @@ API_BASE_URL = VARS["API_BASE_URL"]
 INVITE_URL = VARS["INVITE_URL"]
 PORT = VARS["SERVER_PORT"]
 APPROVED_SERVERS = {str(id) for id in VARS["APPROVED_SERVERS"].split(',')}
-KV = VARS["KV"]
+KV = True if VARS["KV"] == True or VARS["KV"] in ("true" or "TRUE" or "on" or "enabled") else False
+print(KV)
+global kv_client
 
-global kv_database
-
-if KV == (True or "true"):
-    from cloudflare import Cloudflare
-    kv_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")) # No clue if we'll use D1 or KV from Cloudflare.
+if KV == True:
+    try:
+        from cloudflare import Cloudflare
+        kv_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database # No clue if we'll use D1 or KV from Cloudflare.
+    except Exception as e:
+        KV = False
+        print("Cloudflare either failed to import or your API token is invalid or not set, error:", e)
 
 app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
 
@@ -91,6 +95,10 @@ def on_bot_start(bot_data):
         bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception as e:
         print(f"[Bracelet] Status Set Error: {e}")
+    if KV == True and kv_client:
+        for m in API_INFO['Servers'][0]['Members']:
+            print(m)
+            kv_client.query(database_id=os.environ.get("CLOUDFLARE_DATABSE_ID"), sql=f"INSERT INTO 'Bracelet KV' ('UserID') VALUES({m['id']}) ON CONFLICT DO NOTHING")
 
 @bot.on("member_join")
 def Member_Join():
