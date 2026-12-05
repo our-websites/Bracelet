@@ -83,7 +83,7 @@ if KV == True:
         if DEBUG == True:
             print("Cloudflare either failed to import or your API token is invalid or not set, error:", e)
 
-app = Flask("Bracelet", subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
+app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
 
 CORS(app)
 
@@ -187,7 +187,7 @@ def bracelet_data(UserID=None, Username=None):
     if not bot.is_ready:
         return None
     if DEBUG == True:
-        print("[Bracelet] Searching For:", (UserID or Username))
+        print("[Bracelet] Searching For:", UserID or Username)
     if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
     if Username:
         info = pretty_format({"status": "unknown", "user": bot.user(Username), "kv": {}})
@@ -266,8 +266,12 @@ def bracelet_api_name(Username):
     MemberData = None
     Users = None
     Username = str(Username).lower()
+    if not (len(Username) >= 1 and len(Username) <= 32):
+        return jsonify({"data": "Username must be between 1-32 characters long.", "success": False})
     for server in API_INFO['Servers']:
         Users = bot.search_members(server['id'], Username, server['member_count'])
+    if Users == None:
+        return jsonify(data)
     try:
         if len(Users) >= 2:
             User = None
@@ -278,9 +282,9 @@ def bracelet_api_name(Username):
                     User = f"{u['username']}, "
                 else:
                     User += f"{u['username']}, "
-            data = {"data": f"Please Search For Either {User} To See Their BraceletData", "success": True}
-            return jsonify(data)
-        MemberData = bracelet_data(User[0]['id'])
+            return jsonify({"data": f"Please Search For Either {User} To See Their BraceletData", "success": True})
+        if Users and Users[0]:
+            MemberData = bracelet_data(Users[0]['id'])
     except Exception as e:
         if DEBUG == True:
             print(e)
