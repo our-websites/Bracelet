@@ -135,7 +135,6 @@ def SyncMembers():
 
 @bot.on("ready")
 def on_bot_start(bot_data):
-    API_INFO["Members"] = SyncMembers()
     try:
         bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception as e:
@@ -143,6 +142,7 @@ def on_bot_start(bot_data):
             print(f"[Bracelet] Status Set Error: {e}")
         pass
     bot.is_ready = True
+    API_INFO["Members"] = SyncMembers()
     if KV == True and kv_client:
         for m in API_INFO['Servers'][0]['Members']:
             if DEBUG == True:
