@@ -33,6 +33,7 @@ envs = {
     "BASE_URL": True,
     "API_BASE_URL": True,
     "INVITE_URL": True,
+    "DEBUG": True,
     "SERVER_PORT": True,
     "KV": True,
     "CLOUDFLARE_API_TOKEN": False, # Required if you enable KV support.
@@ -40,23 +41,27 @@ envs = {
     "TELEMETRY_KEY": False
 }
 
-missing_vars = []
+checked_vars = []
 for var in envs:
-    var_data = str(os.environ.get(var, ""))
-    if not var_data:
-        missing_vars.append(var)
+    var_data = os.environ.get(var, None)
+    if not var_data or var_data == None:
+        checked_vars.append(var)
     else:
         VARS[var] = var_data.strip()
         print(f"[Bracelet] LOADED {var} INTO THE ENVIRONMENT!")
 
-if len(missing_vars) >= 1:
-    for variable in missing_vars:
+if len(checked_vars) >= 1:
+    MISSING = []
+    for variable in checked_vars:
         if envs[variable] == True:
             print(f"[Bracelet] MISSING VARIABLE: {variable} IN .env")
-        else:
+            MISSING.append(variable)
+        elif envs[variable] == False:
             print(f"[Bracelet] MISSING OPTIONAL VARIABLE: {variable} IN .env")
-    if len(missing_vars) >= 1 and envs[variable] == True:
-        sys.exit(1)
+        else:
+            print(f"Something Really Went Wrong When Checking For: {variable}")
+    if len(MISSING) >= 1:
+         sys.exit(1)
 
 BASE_URL = VARS["BASE_URL"].strip()
 BASE_URL_STRIPPED = BASE_URL.replace("http://", "")
@@ -65,8 +70,8 @@ API_BASE_URL = VARS["API_BASE_URL"]
 INVITE_URL = VARS["INVITE_URL"]
 PORT = VARS["SERVER_PORT"]
 APPROVED_SERVERS = {str(id) for id in VARS["APPROVED_SERVERS"].split(',')}
-KV = True if VARS["KV"] == True or VARS["KV"] in ("true" or "TRUE" or "on" or "enabled") else False
-print(KV)
+KV = True if VARS["KV"] == True or VARS["KV"].strip().lower() in ("true" or "yes" or "y" or "on" or "enabled") else False
+DEBUG = True if VARS["DEBUG"] == True or str(VARS["DEBUG"].strip().lower()) in ("true" or "yes" or "y" or "on" or "enabled") else False
 global kv_client
 
 if KV == True:
@@ -75,26 +80,69 @@ if KV == True:
         kv_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database # No clue if we'll use D1 or KV from Cloudflare.
     except Exception as e:
         KV = False
-        print("Cloudflare either failed to import or your API token is invalid or not set, error:", e)
+        if DEBUG == True:
+            print("Cloudflare either failed to import or your API token is invalid or not set, error:", e)
 
-app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
+app = Flask("Bracelet", subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
 
 CORS(app)
 
 app.config["SERVER_NAME"] = BASE_URL_STRIPPED
 
 bot = yapper.Bot()
-#print(telemetry.preview(bot))
+bot.is_ready = False
+if DEBUG == True:
+    print(telemetry.preview(bot))
 telemetry.enable(bot, interval=300)
+
+def SyncServers():
+    servers = []
+    Servers = []
+    for server in bot.servers():
+        for APPROVED_SERVER in APPROVED_SERVERS:
+            if APPROVED_SERVER == str(server['id']):
+                servers.append(server)
+            else:
+                Servers.append(server)
+    for srv in Servers:
+        for asrv in servers:
+            if str(asrv['id']) == str(srv['id']):
+                Servers.pop(Servers.index(srv))
+    if DEBUG == True:
+        print(f"[Bracelet] There are {len(Servers)} {'Server' if len(Servers) == 1 else 'Servers'} that aren't approved.")
+    return servers
+
+def SyncMembers():
+    try:
+        API_INFO["Servers"] = SyncServers()
+    except Exception as e:
+        return f"Error Fetching Servers: {e}"
+    if bot.is_ready:
+        count = 0
+        for srv in API_INFO["Servers"]:
+            srv_data = bot.member_counts(srv.get('id'))
+            if DEBUG == True:
+                print(f"[Bracelet] {srv.get('name', 'Unknown Server')}: {srv_data.get('member_count', 0)} {'User' if srv_data.get('member_count', 0) == 1 else 'Users'} Monitored.")
+            count += srv_data.get("member_count", 0)
+        print(f"[Bracelet] Total Monitored Users: {count} {'User' if count == 1 else 'Users'}")
+        print(f"[Bracelet] Total Monitored Servers: {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'}")
+        return count
+    else:
+        if DEBUG == True:
+            print("[Bracelet] No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?")
+        return "No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?"
+    return "Failed To Sync Members."
 
 @bot.on("ready")
 def on_bot_start(bot_data):
-    bot.is_ready = True
     API_INFO["Members"] = SyncMembers()
     try:
         bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception as e:
-        print(f"[Bracelet] Status Set Error: {e}")
+        if DEBUG == True:
+            print(f"[Bracelet] Status Set Error: {e}")
+        pass
+    bot.is_ready = True
     if KV == True and kv_client:
         for m in API_INFO['Servers'][0]['Members']:
             print(m)
@@ -113,22 +161,9 @@ def test_event():
 def Member_Left():
     API_INFO["Members"] = SyncMembers()
 
-def bracelet_data(UserID=None, Username=None):
-    print("[Bracelet] Searching For:", UserID, Username)
-    if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
-    if Username:
-        info = {"data": f'Not Implemented Yet ({Username})', "success": False}
-    elif UserID:
-        info = pretty_format({"status": "unknown" ,"user": bot.user(UserID), "kv": {}})
-        #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
-    else:
-        info = {"data": "No Data Found Or Provided.", "success": False}
-    return info
-
-def bracelet_kv(UID):
-    return {"COMING": "SOON"}
-
 def pretty_format(data: BraceletData):
+    if data == None or not bot.is_ready:
+        return None
     # Set "status" to "online" if the bot itself is being requested.
     if str(bot.me['id']) == str(data['user']['id']):
         data['status'] = "online"
@@ -147,40 +182,24 @@ def pretty_format(data: BraceletData):
     # Return the formatted JSON data to bracelet_data() so it can return it back to the API or the command that triggered it.
     return formatted_data
 
-def SyncServers():
-    servers = []
-    Servers = []
-    for server in bot.servers():
-        for APPROVED_SERVER in APPROVED_SERVERS:
-            if APPROVED_SERVER == str(server['id']):
-                servers.append(server)
-            else:
-                Servers.append(server)
-    for srv in Servers:
-        for asrv in servers:
-            if str(asrv['id']) == str(srv['id']):
-                Servers.pop(Servers.index(srv))
-    print(f"[Bracelet] There are {len(Servers)} {'Server' if len(Servers) == 1 else 'Servers'} that aren't approved.")
-    return servers
-
-def SyncMembers():
-    try:
-        API_INFO["Servers"] = SyncServers()
-    except Exception as e:
-        return f"Error Fetching Servers: {e}"
-    if bot.is_ready == True:
-        count = 0
-        for srv in API_INFO["Servers"]:
-            srv_data = bot.member_counts(srv.get('id'))
-            print(f"[Bracelet] {srv.get('name', 'Unknown Server')}: {srv_data.get('member_count', 0)} {'User' if srv_data.get('member_count', 0) == 1 else 'Users'} Monitored.")
-            count += srv_data.get("member_count", 0)
-        print("[Bracelet] Total Monitored Count:", f"{count} {'User' if count == 1 else 'Users'}")
-        print("[Bracelet] Total Monitored/Approved Servers:",  f"{len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'}")
-        return count
+def bracelet_data(UserID=None, Username=None):
+    if not bot.is_ready:
+        return None
+    if DEBUG == True:
+        print("[Bracelet] Searching For:", (UserID or Username))
+    if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
+    if Username:
+        info = pretty_format({"status": "unknown", "user": bot.user(Username), "kv": {}})
+        #info = {"data": f'Not Implemented Yet ({Username})', "success": False}
+    elif UserID:
+        info = pretty_format({"status": "unknown" ,"user": bot.user(UserID), "kv": {}})
+        #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
     else:
-        print("[Bracelet] No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?")
-        return "No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?"
-    return "Failed To Sync Members."
+        info = {"data": "No Data Found Or Provided.", "success": False}
+    return info
+
+def bracelet_kv(UID):
+    return {"COMING": "SOON"}
 
 @bot.command("test", "Test Command Until We Actually Code This")
 def test(msg):
@@ -188,7 +207,9 @@ def test(msg):
 
 @bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "required": False}])
 def bracelet_command(msg):
-    print("[Bracelet] /bracelet command options:", msg.options)
+    bot.typing(msg.channel_id)
+    if DEBUG == True:
+        print("[Bracelet] /bracelet command options:", msg.options)
     if msg.options == {}:
         msg.options['user'] = msg.author_id
     data = bracelet_data(UserID=msg.options['user'])
@@ -230,14 +251,54 @@ def index():
 
 @app.route("/", methods=["GET", "HEAD"], subdomain="api")
 def api_index():
-    API_RESPONSE = {"info": "Bracelet provides Yapin presences as an API. Find out more here: https://github.com/our-websites/bracelet","yapin_invite": VARS["INVITE_URL"],"monitored_user_count": API_INFO["Members"]}
+    API_RESPONSE = "Bracelet API Is Still Starting Up"
+    if bot.is_ready:
+        API_RESPONSE = {"info": "Bracelet provides Yapin presences as an API. Find out more here: https://github.com/our-websites/bracelet","yapin_invite": VARS["INVITE_URL"],"monitored_user_count": API_INFO["Members"]}
     return jsonify({"data": API_RESPONSE, "success": True})
 
-
+@app.route("/api/v1/user/<Username>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
+@app.route("/v1/user/<Username>", methods=["GET"], subdomain="api")
+def bracelet_api_name(Username):
+    if not bot.is_ready:
+        return api_index()
+    data = {"data": "An error occurred if you see this, or Bracelet isn't configured properly. Consider checking that you have a approved server set in your environment/.env!", "success": False}
+    MemberData = None
+    Users = None
+    Username = str(Username).lower()
+    for server in API_INFO['Servers']:
+        Users = bot.search_members(server['id'], Username, server['member_count'])
+        print(len(Users))
+    try:
+        if len(Users) >= 2:
+            User = None
+            for u in Users:
+                print(u)
+                if Users[(len(Users)-1)]['id'] == u['id']:
+                    User += f"or {u['username']}"
+                elif User == None:
+                    User = f"{u['username']}, "
+                else:
+                    User += f"{u['username']}, "
+            data = {"data": f"Please Search For Either {User} To See Their BraceletData", "success": True}
+            return jsonify(data)
+        MemberData = bracelet_data(User[0]['id'])
+    except Exception as e:
+        print(e)
+        data = {"data": str(e), "success": False}
+        return jsonify(data)
+    if not MemberData and len(API_INFO['Servers']) >= 1:
+        data = {"data": f"{Username} is not monitored by Bracelet", "success": False}
+    elif MemberData and len(API_INFO['Servers']) >= 1:
+        data = MemberData
+    else:
+        pass
+    return jsonify(data)
 
 @app.route("/api/v1/users/<UserID>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
 @app.route("/v1/users/<UserID>", methods=["GET"], subdomain="api")
-def bracelet_api(UserID):
+def bracelet_api_id(UserID):
+    if not bot.is_ready:
+        return api_index()
     data = {"data": "An error occurred if you see this, or Bracelet isn't configured properly. Consider checking that you have a approved server set in your environment/.env!", "success": False}
     MemberData = None
     for server in API_INFO['Servers']:
@@ -271,13 +332,14 @@ def start_bot():
 def syncer():
     try:
         while True:
-            time.sleep(30) # Sync every 30 seconds.
+            time.sleep(120) # Sync every 2 minutes.
             API_INFO["Members"] = SyncMembers()
-            print(f"[Bracelet] Successfully Synced Members And Servers!")
+            if DEBUG == True:
+                print(f"[Bracelet] Successfully Synced Members And Servers!")
             bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception:
         pass
 
 Thread(target=syncer, daemon=True).start()
 Thread(target=start_bot, daemon=True).start()
-app.run(host="0.0.0.0", port=PORT, debug=False)
+app.run(host="0.0.0.0", port=PORT, debug=False) # NEVER SET DEBUG TO TRUE, FLASK RUNS THE THREADS TWICE (NO CLUE WHY IT'S SOME SORT OF ISSUE/BUG)
