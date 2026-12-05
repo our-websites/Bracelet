@@ -145,7 +145,8 @@ def on_bot_start(bot_data):
     bot.is_ready = True
     if KV == True and kv_client:
         for m in API_INFO['Servers'][0]['Members']:
-            print(m)
+            if DEBUG == True:
+                print(m)
             kv_client.query(database_id=os.environ.get("CLOUDFLARE_DATABSE_ID"), sql=f"INSERT INTO 'Bracelet KV' ('UserID') VALUES({m['id']}) ON CONFLICT DO NOTHING")
 
 @bot.on("member_join")
@@ -267,12 +268,10 @@ def bracelet_api_name(Username):
     Username = str(Username).lower()
     for server in API_INFO['Servers']:
         Users = bot.search_members(server['id'], Username, server['member_count'])
-        print(len(Users))
     try:
         if len(Users) >= 2:
             User = None
             for u in Users:
-                print(u)
                 if Users[(len(Users)-1)]['id'] == u['id']:
                     User += f"or {u['username']}"
                 elif User == None:
@@ -283,8 +282,8 @@ def bracelet_api_name(Username):
             return jsonify(data)
         MemberData = bracelet_data(User[0]['id'])
     except Exception as e:
-        print(e)
-        data = {"data": str(e), "success": False}
+        if DEBUG == True:
+            print(e)
         return jsonify(data)
     if not MemberData and len(API_INFO['Servers']) >= 1:
         data = {"data": f"{Username} is not monitored by Bracelet", "success": False}
