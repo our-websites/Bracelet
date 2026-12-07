@@ -78,12 +78,12 @@ if KV == True:
     try:
         from cloudflare import Cloudflare
         KV_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database # We've decided on using D1 instead of KV, it seems easier to work with for users, aswell as KV is very limited on what it can and can't do.
-        KV_SQL = "CREATE TABLE BraceletKV;" # W.I.P
+        KV_SQL = "CREATE TABLE 'Bracelet KV';" # W.I.P
         KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), sql=KV_SQL)
     except Exception as e:
         KV = False
         if DEBUG == True:
-            print("Cloudflare either failed to import or your API token is invalid or not set, error:", e)
+            print("[Bracelet] Cloudflare either failed to import or your API token is invalid or not set, error:", e)
 
 app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
 
@@ -93,9 +93,6 @@ app.config["SERVER_NAME"] = BASE_URL_STRIPPED
 
 bot = yapper.Bot()
 bot.is_ready = False
-if DEBUG == True:
-    print(telemetry.preview(bot))
-telemetry.enable(bot, interval=300)
 
 def SyncServers():
     servers = []
@@ -137,14 +134,14 @@ def SyncMembers():
 
 @bot.on("ready")
 def on_bot_start(bot_data):
+    bot.is_ready = True
+    API_INFO["Members"] = SyncMembers()
     try:
-        bot.set_status("dnd", f"Checking The Presence Of {SyncMembers()} {'User' if SyncMembers() == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
+        bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception as e:
         if DEBUG == True:
             print(f"[Bracelet] Status Set Error: {e}")
         pass
-    bot.is_ready = True
-    API_INFO["Members"] = SyncMembers()
     if KV == True and KV_client:
         for m in API_INFO['Servers'][0]['Members']:
             if DEBUG == True:
@@ -214,10 +211,6 @@ def bracelet_kv(UID):
         return None
     return {"COMING": "SOON"}
 
-@bot.command("test", "Test Command Until We Actually Code This")
-def test(msg):
-    msg.ephemeral("Test Worked!")
-
 @bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "required": False}])
 def bracelet_command(msg):
     bot.typing(msg.channel_id)
@@ -231,15 +224,15 @@ def bracelet_command(msg):
 
 @bot.command("set", "Coming Soon!")
 def set_kv(msg):
-    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is disabled or not setup on this Bracelet Instance.")
+    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
 
 @bot.command("get", "Coming Soon!")
 def get_kv(msg):
-    msg.ephemeral("W.I.P")
+    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
 
 @bot.command("apikey", "Coming Soon!")
 def generate_key(msg):
-    msg.ephemeral("W.I.P")
+    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
 
 @app.route("/<nf>", methods=["GET"], subdomain="<subdomain>")
 def nf_1(nf, subdomain):
@@ -345,10 +338,7 @@ def favicon():
     return redirect("/static/favicon.ico")
 
 def start_bot():
-    try:
-        bot.run()
-    except Exception as e:
-        return "[yapper] Failed to Start Bot, either Yapin' is down or you don't have internet."
+    bot.run()
 
 def syncer():
     try:
@@ -363,4 +353,8 @@ def syncer():
 
 Thread(target=syncer, daemon=True).start()
 Thread(target=start_bot, daemon=True).start()
+time.sleep(0.5)
+if DEBUG == True:
+    print(telemetry.preview(bot))
+telemetry.enable(bot, interval=300)
 app.run(host="0.0.0.0", port=PORT, debug=False) # NEVER SET DEBUG TO TRUE, FLASK RUNS THE THREADS TWICE (NO CLUE WHY IT'S SOME SORT OF ISSUE/BUG)
