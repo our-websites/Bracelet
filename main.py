@@ -1,8 +1,8 @@
-import yapper, os, sys, time
+import os, sys, time, asyncio
 from pathlib import Path
 from threading import Thread
 from dotenv import load_dotenv
-from yapper import telemetry
+from pyyapper import Bot
 from flask_cors import CORS
 from flask import Flask, render_template, jsonify, request, send_file, redirect
 
@@ -37,8 +37,7 @@ envs = {
     "SERVER_PORT": True,
     "KV": True,
     "CLOUDFLARE_API_TOKEN": False, # Required if you enable KV support.
-    "CLOUDFLARE_DATABASE_ID": False, # Required if you enable KV support.
-    "TELEMETRY_KEY": False
+    "CLOUDFLARE_DATABASE_ID": False # Required if you enable KV support.
 }
 
 checked_vars = []
@@ -91,13 +90,13 @@ CORS(app)
 
 app.config["SERVER_NAME"] = BASE_URL_STRIPPED
 
-bot = yapper.Bot()
+bot = Bot()
 bot.is_ready = False
 
-def SyncServers():
+async def SyncServers():
     servers = []
     Servers = []
-    for server in bot.servers():
+    for server in await bot.servers():
         for APPROVED_SERVER in APPROVED_SERVERS:
             if APPROVED_SERVER == str(server['id']):
                 servers.append(server)
@@ -111,7 +110,7 @@ def SyncServers():
         print(f"[Bracelet] There are {len(Servers)} {'Server' if len(Servers) == 1 else 'Servers'} that aren't approved.")
     return servers
 
-def SyncMembers():
+async def SyncMembers():
     try:
         API_INFO["Servers"] = SyncServers()
     except Exception as e:
@@ -119,7 +118,7 @@ def SyncMembers():
     if bot.is_ready:
         count = 0
         for srv in API_INFO["Servers"]:
-            srv_data = bot.member_counts(srv.get('id'))
+            srv_data = await bot.member_counts(srv.get('id'))
             if DEBUG == True:
                 print(f"[Bracelet] {srv.get('name', 'Unknown Server')}: {srv_data.get('member_count', 0)} {'User' if srv_data.get('member_count', 0) == 1 else 'Users'} Monitored.")
             count += srv_data.get("member_count", 0)
@@ -133,11 +132,11 @@ def SyncMembers():
     return "Failed To Sync Members."
 
 @bot.on("ready")
-def on_bot_start(bot_data):
+async def on_bot_start(bot_data):
     bot.is_ready = True
     API_INFO["Members"] = SyncMembers()
     try:
-        bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
+        await bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception as e:
         if DEBUG == True:
             print(f"[Bracelet] Status Set Error: {e}")
@@ -184,17 +183,17 @@ def pretty_format(data: BraceletData):
     # Return the formatted JSON data to bracelet_data() so it can return it back to the API or the command that triggered it.
     return formatted_data
 
-def bracelet_data(UserID=None, Username=None):
+async def bracelet_data(UserID=None, Username=None):
     if not bot.is_ready:
         return None
     if DEBUG == True:
         print("[Bracelet] Searching For:", UserID or Username)
     if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
     if Username:
-        info = pretty_format({"status": "unknown", "user": bot.user(Username), "kv": {}})
+        info = pretty_format({"status": "unknown", "user": await bot.user(Username), "kv": {}})
         #info = {"data": f'Not Implemented Yet ({Username})', "success": False}
     elif UserID:
-        info = pretty_format({"status": "unknown" ,"user": bot.user(UserID), "kv": {}})
+        info = pretty_format({"status": "unknown" ,"user": await bot.user(UserID), "kv": {}})
         #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
     else:
         info = {"data": "No Data Found Or Provided.", "success": False}
@@ -257,6 +256,7 @@ def index():
         #return redirect(API_BASE_URL) # Will be making a landing page at some point, for now it's just a redirect!
 
 @app.route("/", methods=["GET", "HEAD"], subdomain="api")
+
 def api_index():
     if request.method == "HEAD":
         return "", 200 # Allow People to HEAD the API to check it's status.
@@ -337,24 +337,20 @@ def serve_static(file):
 def favicon():
     return redirect("/static/favicon.ico")
 
-def start_bot():
-    bot.run()
+async def start_bot():
+    await bot.run()
 
-def syncer():
+async def syncer():
     try:
         while True:
             time.sleep(120) # Sync every 2 minutes.
             API_INFO["Members"] = SyncMembers()
             if DEBUG == True:
                 print(f"[Bracelet] Successfully Synced Members And Servers!")
-            bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
+            await bot.set_status("dnd", f"Checking The Presence Of {API_INFO['Members']} {'User' if API_INFO['Members'] == 1 else 'Users'} In {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'} Using Bracelet.")
     except Exception:
         pass
 
 Thread(target=syncer, daemon=True).start()
 Thread(target=start_bot, daemon=True).start()
-time.sleep(0.5)
-if DEBUG == True:
-    print(telemetry.preview(bot))
-telemetry.enable(bot, interval=300)
 app.run(host="0.0.0.0", port=PORT, debug=False) # NEVER SET DEBUG TO TRUE, FLASK RUNS THE THREADS TWICE (NO CLUE WHY IT'S SOME SORT OF ISSUE/BUG)
