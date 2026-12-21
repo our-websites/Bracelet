@@ -335,7 +335,7 @@ def serve_static(file):
 @app.route("/favicon.ico", methods=["GET"], subdomain="api")
 @app.route("/favicon.ico", methods=["GET"])
 def favicon():
-    return redirect("/static/favicon.ico")
+    return redirect("https://our-websites.github.io/cdn.shapes.lol/bracelet/logo.png")
 
 def start_bot():
     bot.run()
