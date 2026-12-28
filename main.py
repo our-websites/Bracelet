@@ -1,10 +1,10 @@
-import yapper, os, sys, time, json
+import yapper, os, sys, time
 from pathlib import Path
 from threading import Thread
 from dotenv import load_dotenv
 from yapper import telemetry
 from flask_cors import CORS
-from flask import Flask, json, render_template, jsonify, request, send_file, redirect
+from flask import Flask, render_template, jsonify, request, send_file, redirect
 
 load_dotenv()
 
@@ -176,26 +176,43 @@ def test_event():
 def Member_Left():
     API_INFO["Members"] = SyncMembers()
 
-def pretty_format(data: BraceletData):
-    if data == None or not bot.is_ready:
+def pretty_format(user_data: BraceletData):
+    if user_data == None or not bot.is_ready:
         return None
+    # Make a copy of the data so we don't modify the original data.
+    data = app.json.loads(app.json.dumps(user_data))
+    data['user_status'] = {}
+    # Remove the avatar path and banner path keys from the JSON response as we give the full url paths.
+    del data['user']['avatar_path']
+    del data['user']['banner_path']
+    del data['status']
     # Set "status" to "online" if the bot itself is being requested.
-    if str(bot.me['id']) == str(data['user']['id']):
-        data['status'] = "online"
+    if str(bot.me['id']) == str(user_data['user']['id']):
+        data['user_status']['status'] = "online"
+    if user_data['status']['activity'] is not None:
+        data['user_status']['activity'] = f"{user_data['status']['activity']['type']} {user_data['status']['activity']['name']}"
+        data['user_status']['activity_since'] = user_data['status']['activity']['since']
+    data['user_status']['status'] = user_data['status']['status']
+    data['user_status']['status_since'] = user_data['status']['online_since']
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
-    data['kv'] = bracelet_kv(data['user']['id']) if KV == True else "KV is not setup or enabled in this Bracelet Instance."
+    data['kv'] = bracelet_kv(user_data['user']['id']) if KV == True else {"error": "KV is not setup or enabled in this Bracelet Instance."}
     if data['kv'] == None:
         return None
-    for badge in data['user']['badges']:
+    for badge in user_data['user']['badges']:
         if badge == ('bot' or 'verified_bot'):
             data['user']['object'] = 'bot'
-    data['user']['avatar_url'] = f"https://files.yapper.website/avatars/{data['user']['avatar_path']}"
-    data['user']['banner_url'] = f"https://files.yapper.website/banners/{data['user']['banner_path']}"
+    if user_data['user']['avatar_path'] != None:
+        data['user']['avatar_url'] = f"https://files.yapper.website/avatars/{user_data['user']['avatar_path']}"
+    else:
+        data['user']['avatar_url'] = None
+    if user_data['user']['banner_path'] != None:
+        data['user']['banner_url'] = f"https://files.yapper.website/banners/{user_data['user']['banner_path']}"
+    else:
+        data['user']['banner_url'] = None
     # Format the data into a simple JSON response.
     formatted_data = {"data": data, "success": True}
-    # Remove the avatar path and banner path keys from the JSON response as we give the full url paths.
-    del formatted_data['data']['user']['avatar_path']
-    del formatted_data['data']['user']['banner_path']
+    if DEBUG == True:
+        print("[Bracelet] Formatted Data:", formatted_data)
     # Return the formatted JSON data to bracelet_data() so it can return it back to the API or the command that triggered it.
     return formatted_data
 
@@ -205,12 +222,12 @@ def bracelet_data(UserID=None, Username=None):
     if DEBUG == True:
         print("[Bracelet] Searching For:", UserID or Username)
     if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
-    ServerID = GetUserServers(bot.user(Username)['id']) if Username else GetUserServers(UserID)
+    Server = GetUserServers(bot.user(Username)['id'])[0] if Username else GetUserServers(UserID)[0]
     if Username:
-        info = pretty_format({"status": bot.get_presence(ServerID, Username), "user": bot.user(Username), "kv": {}})
+        info = pretty_format({"status": bot.get_presence(Server['id'], Username), "user": bot.user(Username), "kv": {}})
         #info = {"data": f'Not Implemented Yet ({Username})', "success": False}
     elif UserID:
-        info = pretty_format({"status": bot.get_presence(ServerID, UserID),"user": bot.user(UserID), "kv": {}})
+        info = pretty_format({"status": bot.get_presence(Server['id'], UserID),"user": bot.user(UserID), "kv": {}})
         #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
     else:
         info = {"data": "No Data Found Or Provided.", "success": False}
