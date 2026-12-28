@@ -1,10 +1,10 @@
-import yapper, os, sys, time
+import yapper, os, sys, time, json
 from pathlib import Path
 from threading import Thread
 from dotenv import load_dotenv
 from yapper import telemetry
 from flask_cors import CORS
-from flask import Flask, render_template, jsonify, request, send_file, redirect
+from flask import Flask, json, render_template, jsonify, request, send_file, redirect
 
 load_dotenv()
 
@@ -18,12 +18,12 @@ class BraceletData:
         self.user = user
         self.kv = kv
 
-global API_INFO
-
 MAIN_DIR = Path(__file__).parent
 sys.path.insert(0, str(MAIN_DIR))
 
 API_INFO = {"Members": 0, "Servers": {}}
+
+Servers = {}
 
 VARS = {}
 
@@ -90,9 +90,24 @@ app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templ
 CORS(app)
 
 app.config["SERVER_NAME"] = BASE_URL_STRIPPED
+app.json.sort_keys = False # Stops the JSON output from being sorted in abc order.
 
 bot = yapper.Bot()
 bot.is_ready = False
+
+def GetUserServers(UserID):
+    servers = []
+    for server in bot.servers():
+        for APPROVED_SERVER in APPROVED_SERVERS:
+            if APPROVED_SERVER == str(server['id']):
+                servers.append(server)
+    user_servers = []
+    for srv in servers:
+        ServerMembers = bot.members(srv.get('id'))
+        for member in ServerMembers:
+            if str(member['id']) == str(UserID):
+                user_servers.append(srv)
+    return user_servers
 
 def SyncServers():
     servers = []
@@ -190,11 +205,12 @@ def bracelet_data(UserID=None, Username=None):
     if DEBUG == True:
         print("[Bracelet] Searching For:", UserID or Username)
     if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
+    ServerID = GetUserServers(bot.user(Username)['id']) if Username else GetUserServers(UserID)
     if Username:
-        info = pretty_format({"status": "unknown", "user": bot.user(Username), "kv": {}})
+        info = pretty_format({"status": bot.get_presence(ServerID, Username), "user": bot.user(Username), "kv": {}})
         #info = {"data": f'Not Implemented Yet ({Username})', "success": False}
     elif UserID:
-        info = pretty_format({"status": "unknown" ,"user": bot.user(UserID), "kv": {}})
+        info = pretty_format({"status": bot.get_presence(ServerID, UserID),"user": bot.user(UserID), "kv": {}})
         #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
     else:
         info = {"data": "No Data Found Or Provided.", "success": False}
@@ -278,6 +294,8 @@ def bracelet_api_name(Username):
         return jsonify({"data": "Username must be between 1-32 characters long.", "success": False})
     for server in API_INFO['Servers']:
         Users = bot.search_members(server['id'], Username, server['member_count'])
+        if Users == None or len(Users) == 0:
+            continue
     if Users == None:
         return jsonify(data)
     try:
