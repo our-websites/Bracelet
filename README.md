@@ -43,25 +43,31 @@ Example response:
 ```json
 {
   "data": {
-    "kv": {
-        "Location": "Dover, DE"
-    },
-    "status": "online",
     "user": {
-      "avatar_url": "https://files.yapper.website/avatars/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793004658462-e2crn9-t.webp",
+      "object": "user",
+      "id": "448b2ed4-d03e-4dee-857c-14e03d3f688c",
+      "username": "leandre",
+      "display_name": "LeAndre",
       "badges": [
         "bug_hunter",
         "bot_dev",
+        "advent_2026",
         "streak_30"
       ],
-      "banner_url": "https://files.yapper.website/banners/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793002730758-40xxfw.webp",
-      "bio": "Just a small developer/youtuber",
       "created_at": "2026-10-18T23:16:54.187369+00:00",
-      "display_name": "LeAndre",
-      "id": "448b2ed4-d03e-4dee-857c-14e03d3f688c",
-      "object": "user",
+      "bio": "Just a small developer/youtuber\nMore about me: https://leandre.spook.oriaxen.com (Check out Spook!)",
       "pronouns": "he/him",
-      "username": "leandre"
+      "avatar_url": "https://files.yapper.website/avatars/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793004658462-e2crn9-t.webp",
+      "banner_url": "https://files.yapper.website/banners/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793002730758-40xxfw.webp"
+    },
+    "kv": {
+      "error": "KV is not setup or enabled in this Bracelet Instance."
+    },
+    "user_status": {
+      "activity": "playing YapX",
+      "activity_since": "2026-12-28T22:46:04.842Z",
+      "status": "idle",
+      "status_since": "2026-12-28T23:53:02.665615+00:00"
     }
   },
   "success": true
