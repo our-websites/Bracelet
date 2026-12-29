@@ -4,6 +4,7 @@ from threading import Thread
 from dotenv import load_dotenv
 from yapper import telemetry
 from flask_cors import CORS
+from flask_sock import Sock
 from flask import Flask, render_template, jsonify, request, send_file, redirect
 
 load_dotenv()
@@ -24,6 +25,10 @@ sys.path.insert(0, str(MAIN_DIR))
 API_INFO = {"Members": 0, "Servers": {}}
 
 Servers = {}
+
+ws_subscribers = {}
+ws_last_state = {}
+
 
 VARS = {}
 
@@ -88,6 +93,8 @@ if KV == True:
 app = Flask(__name__, subdomain_matching=True, template_folder=MAIN_DIR / "templates", static_folder=MAIN_DIR / "static")
 
 CORS(app)
+websocket = Sock(app)
+
 
 app.config["SERVER_NAME"] = BASE_URL_STRIPPED
 app.json.sort_keys = False # Stops the JSON output from being sorted in abc order.
@@ -372,6 +379,124 @@ def serve_static(file):
 def favicon():
     return redirect("https://our-websites.github.io/cdn.shapes.lol/bracelet/logo.png")
 
+def handle_socket(ws):
+    subscribed_ids = set()
+    try:
+        ws.send(app.json.dumps({"op": 1, "d": {"heartbeat_interval": 30000}}))
+
+        while True:
+            raw = ws.receive()
+            if raw is None:
+                break
+
+            try:
+                msg = app.json.loads(raw)
+            except Exception:
+                continue
+
+            op = msg.get("op")
+            d = msg.get("d", {})
+
+            if op == 2:
+                if not bot.is_ready:
+                    ws.send(app.json.dumps({"op": 0, "t": "ERROR", "d": "This Bracelet Instance is Still Starting Up."}))
+                    continue
+
+                target_ids = []
+                if "subscribe_to_id" in d:
+                    target_ids = [str(d["subscribe_to_id"])]
+                elif "subscribe_to_ids" in d and isinstance(d["subscribe_to_ids"], list):
+                    target_ids = [str(uid) for uid in d["subscribe_to_ids"]]
+
+                init_payload = {}
+                for uid in target_ids:
+                    user_servers = GetUserServers(uid)
+                    if not user_servers:
+                        continue
+
+                    subscribed_ids.add(uid)
+                    ws_subscribers.setdefault(uid, set()).add(ws)
+
+                    res = bracelet_data(UserID=uid)
+                    if res and res.get("success"):
+                        ws_last_state[uid] = res["data"]
+                        init_payload[uid] = res["data"]
+
+                final_init = init_payload[target_ids[0]] if ("subscribe_to_id" in d and target_ids[0] in init_payload) else init_payload
+                ws.send(app.json.dumps({"op": 0, "t": "INIT_STATE", "d": final_init}))
+
+            # Op 3: Heartbeat
+            elif op == 3:
+                ws.send(app.json.dumps({"op": 4}))
+
+    finally:
+        for uid in subscribed_ids:
+            if uid in ws_subscribers:
+                ws_subscribers[uid].discard(ws)
+                if not ws_subscribers[uid]:
+                    del ws_subscribers[uid]
+                    ws_last_state.pop(uid, None)
+
+@websocket.route("/socket")
+def bracelet_ws_main(ws):
+    handle_socket(ws)
+
+@websocket.route("/socket", subdomain="api")
+def bracelet_ws_sub(ws):
+    handle_socket(ws)
+
+def ws_presence_watcher():
+    while True:
+        time.sleep(3) # 20 checks/min per server (well under the 120/min rate limit)
+        if not bot.is_ready or not ws_subscribers:
+            continue
+
+        server_batches = {}
+        for uid in list(ws_subscribers.keys()):
+            if not ws_subscribers.get(uid):
+                continue
+            user_servers = GetUserServers(uid)
+            if user_servers:
+                srv_id = user_servers[0]["id"]
+                server_batches.setdefault(srv_id, []).append(uid)
+
+        for srv_id, uids in server_batches.items():
+            for i in range(0, len(uids), 100):
+                chunk = uids[i:i + 100]
+                try:
+                    batch_presences = bot.presences(srv_id, chunk)
+                    presence_map = (
+                        batch_presences if isinstance(batch_presences, dict)
+                        else {str(p.get("user_id") or p.get("id")): p for p in batch_presences}
+                    )
+
+                    for uid in chunk:
+                        raw_presence = presence_map.get(str(uid))
+                        if not raw_presence:
+                            continue
+
+                        res = pretty_format({"status": raw_presence, "user": bot.user(uid), "kv": {}})
+                        if not res or not res.get("success"):
+                            continue
+
+                        current_data = res["data"]
+                        if ws_last_state.get(uid) != current_data:
+                            ws_last_state[uid] = current_data
+                            payload = app.json.dumps({"op": 0, "t": "PRESENCE_UPDATE", "d": current_data})
+
+                            dead_sockets = set()
+                            for client in list(ws_subscribers.get(uid, set())):
+                                try:
+                                    client.send(payload)
+                                except Exception:
+                                    dead_sockets.add(client)
+
+                            for dead in dead_sockets:
+                                ws_subscribers[uid].discard(dead)
+                except Exception as e:
+                    if DEBUG:
+                        print(f"[Bracelet] Websocket batch watcher error on server {srv_id}: {e}")
+
 def start_bot():
     bot.run()
 
@@ -388,8 +513,9 @@ def syncer():
 
 Thread(target=syncer, daemon=True).start()
 Thread(target=start_bot, daemon=True).start()
-time.sleep(0.5)
+Thread(target=ws_presence_watcher, daemon=True).start()
+
 if DEBUG == True:
-    print(telemetry.preview(bot))
+    print(f"[Bracelet] Telemetry Preview: {telemetry.preview(bot)}")
 telemetry.enable(bot, interval=300)
 app.run(host="0.0.0.0", port=PORT, debug=False) # NEVER SET DEBUG TO TRUE, FLASK RUNS THE THREADS TWICE (NO CLUE WHY IT'S SOME SORT OF ISSUE/BUG)
