@@ -432,7 +432,7 @@ def bracelet_api_name(Username):
             print(e)
         return jsonify(data)
     if not MemberData and len(API_INFO['Servers']) >= 1:
-        data = {"data": f"{Username} is not monitored by Bracelet", "success": False}
+        data = {"error": {"code": "user_not_monitored", "message": f"{Username} is not being monitored by Bracelet", "success": False}
     elif MemberData and len(API_INFO['Servers']) >= 1:
         data = MemberData
     else:
@@ -452,7 +452,7 @@ def bracelet_api_id(UserID):
             if str(member['id']) == str(UserID):
                 MemberData = bracelet_data(UserID=UserID)
     if not MemberData and len(API_INFO['Servers']) >= 1:
-        data = {"data": "User is not monitored by Bracelet", "success": False}
+        data = {"error": {"code": "user_not_monitored", "message": "User is not being monitored by Bracelet"}, "success": False}
     elif MemberData and len(API_INFO['Servers']) >= 1:
         data = MemberData
     else:
@@ -533,7 +533,7 @@ def bracelet_quicklink(UserID, FileType):
         return api_index()
     res = bracelet_data(UserID=UserID)
     if not res or not res.get("success"):
-        return jsonify({"data": "User is not monitored by Bracelet", "success": False}), 404
+        return jsonify({"error": {"code": "user_not_monitored", "message": "User is not being monitored by Bracelet"}, "success": False}), 404
     avatar_url = res["data"]["user"].get("avatar_url")
     if not avatar_url:
         return jsonify({"data": "User does not have an avatar set.", "success": False}), 404
