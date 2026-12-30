@@ -403,7 +403,7 @@ def api_index():
         API_RESPONSE = {"info": "Bracelet provides Yapin presences as an API. Find out more here: https://github.com/our-websites/bracelet","yapin_invite": VARS["INVITE_URL"],"monitored_user_count": API_INFO["Members"]}
     return jsonify({"data": API_RESPONSE, "success": True})
 
-@app.route("/api/v1/user/<Username>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
+@app.route("/v1/user/<Username>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
 @app.route("/v1/user/<Username>", methods=["GET"], subdomain="api")
 def bracelet_api_name(Username):
     if not bot.is_ready:
@@ -439,7 +439,7 @@ def bracelet_api_name(Username):
         pass
     return jsonify(data)
 
-@app.route("/api/v1/users/<UserID>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
+@app.route("/v1/users/<UserID>", methods=["GET"]) # For local testing + people who don't want to use subdomains or don't have access to use subdomains.
 @app.route("/v1/users/<UserID>", methods=["GET"], subdomain="api")
 def bracelet_api_id(UserID):
     if not bot.is_ready:
@@ -476,7 +476,7 @@ def check_kv_auth(UserID):
         return jsonify({"data": "Invalid API key.", "success": False}), 403
     return None
 
-@app.route("/api/v1/users/<UserID>/kv/<Key>", methods=["PUT", "DELETE"])
+@app.route("/v1/users/<UserID>/kv/<Key>", methods=["PUT", "DELETE"])
 @app.route("/v1/users/<UserID>/kv/<Key>", methods=["PUT", "DELETE"], subdomain="api")
 def bracelet_kv_single(UserID, Key):
     auth_err = check_kv_auth(UserID)
@@ -500,7 +500,7 @@ def bracelet_kv_single(UserID, Key):
             save_kv(UserID, current_kv)
         return "", 204
 
-@app.route("/api/v1/users/<UserID>/kv", methods=["PATCH"])
+@app.route("/v1/users/<UserID>/kv", methods=["PATCH"])
 @app.route("/v1/users/<UserID>/kv", methods=["PATCH"], subdomain="api")
 def bracelet_kv_patch(UserID):
     auth_err = check_kv_auth(UserID)
@@ -524,7 +524,7 @@ def bracelet_kv_patch(UserID):
     save_kv(UserID, current_kv)
     return "", 204
 
-@app.route("/api/<UserID>.<FileType>", methods=["GET"])
+@app.route("/<UserID>.<FileType>", methods=["GET"])
 @app.route("/<UserID>.<FileType>", methods=["GET"], subdomain="api")
 def bracelet_quicklink(UserID, FileType):
     if FileType.lower() not in {"png", "gif", "webp", "jpg", "jpeg"}:
