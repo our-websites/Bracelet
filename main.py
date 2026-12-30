@@ -42,8 +42,9 @@ envs = {
     "DEBUG": True,
     "SERVER_PORT": True,
     "KV": True,
-    "CLOUDFLARE_API_TOKEN": False, # Required if you enable KV support.
-    "CLOUDFLARE_DATABASE_ID": False, # Required if you enable KV support.
+    "CLOUDFLARE_API_TOKEN": False, # Required if you enable KV
+    "CLOUDFLARE_DATABASE_ID": False, # Required if you enable KV
+    "CLOUDFLARE_ACCOUNT_ID": False, # Required if you enable KV
     "TELEMETRY_KEY": False
 }
 
@@ -91,7 +92,7 @@ if KV == True:
             kv_data TEXT NOT NULL DEFAULT '{}'
         );
         """
-        KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), sql=KV_SQL)
+        KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), account_id=os.environ.get("CLOUDFLARE_ACCOUNT_ID"), sql=KV_SQL)
     except Exception as e:
         KV = False
         if DEBUG == True:
@@ -156,6 +157,7 @@ def SyncMembers():
                 for member in bot.members(srv.get('id')):
                     KV_client.query(
                         database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+                        account_id=os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
                         sql="INSERT OR IGNORE INTO bracelet_kv (UserID, kv_data) VALUES (?, '{}')",
                         params=[str(member['id'])]
                     )
@@ -209,6 +211,7 @@ def pretty_format(user_data: BraceletData):
     del data['user']['avatar_path']
     del data['user']['banner_path']
     del data['status']
+    del data['user']['avatar_decoration']
     # Set "status" to "online" if the bot itself is being requested. (OUTDATED NOW THAT WE CAN GET THE BOT'S ACTUAL STATUS)
     #if str(bot.me['id']) == str(user_data['user']['id']):
     #    data['user_status']['status'] = "online"
@@ -222,11 +225,15 @@ def pretty_format(user_data: BraceletData):
     for badge in user_data['user']['badges']:
         if badge == ('bot' or 'verified_bot'):
             data['user']['object'] = 'bot'
-    if user_data['user']['avatar_path'] != None:
+    if user_data['user']['avatar_path'] is not None:
         data['user']['avatar_url'] = f"https://files.yapper.website/avatars/{user_data['user']['avatar_path']}"
     else:
         data['user']['avatar_url'] = None
-    if user_data['user']['banner_path'] != None:
+    if user_data['user']['avatar_decoration'] is not None:
+        data['user']['avatar_decoration_url'] = user_data['user']['avatar_decoration']['url']
+    else:
+        data['user']['avatar_decoration_url'] = None
+    if user_data['user']['banner_path'] is not None:
         data['user']['banner_url'] = f"https://files.yapper.website/banners/{user_data['user']['banner_path']}"
     else:
         data['user']['banner_url'] = None
@@ -263,6 +270,7 @@ def bracelet_kv(UID):
     try:
         res = KV_client.query(
             database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+            account_id=os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
             sql="SELECT kv_data FROM bracelet_kv WHERE UserID = ?",
             params=[str(UID)]
         )
@@ -280,6 +288,7 @@ def bracelet_kv(UID):
 def save_kv(UID, kv_dict):
     KV_client.query(
         database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+        account_id=os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
         sql="INSERT INTO bracelet_kv (UserID, kv_data) VALUES (?, ?) ON CONFLICT(UserID) DO UPDATE SET kv_data = excluded.kv_data",
         params=[str(UID), app.json.dumps(kv_dict or {})]
     )
@@ -313,6 +322,7 @@ def generate_key(msg):
     new_key = f"br_{secrets.token_urlsafe(32)}"
     KV_client.query(
         database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+        account_id=os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
         sql="INSERT INTO bracelet_kv (UserID, API_Key, kv_data) VALUES (?, ?, '{}') ON CONFLICT(UserID) DO UPDATE SET API_Key = excluded.API_Key",
         params=[uid, new_key]
     )
@@ -467,6 +477,7 @@ def check_kv_auth(UserID):
         return jsonify({"data": "Missing Authorization header.", "success": False}), 401
     res = KV_client.query(
         database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+        account_id=os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
         sql="SELECT API_Key FROM bracelet_kv WHERE UserID = ?",
         params=[str(UserID)]
     )
