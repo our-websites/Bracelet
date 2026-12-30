@@ -2,13 +2,13 @@
 
 # 🏷️ Expose your Yapin' presence to a RESTful API in less than 10 seconds
 
-Bracelet is a service that makes it super easy to export your live Yapin' presence to an API endpoint (`api.bracelet.oriaxen.com/v1/users/:your_id`) (see below) for you to use wherever you want - for example, I use this to display what I'm listening to on Spotify on my personal website. It also acts as a globally-accessible realtime KV store which you can update from the Bracelet Yapin' bot or from the Bracelet API.
+Bracelet is a service that makes it super easy to export your live Yapin' presence to an API endpoint (`bracelet.rest/api/v1/users/:your_id`) (see below) for you to use wherever you want - for example, I use this to display what I'm doing. It also acts as a globally-accessible realtime KV store which you can update from the Bracelet Yapin' bot or from the Bracelet API.
 
 You can use Bracelet's API without deploying anything yourself - but if you want to self host it, you have the option to, though it'll require a tiny bit of configuration.
 
 ## Get started in < 10 seconds
 
-Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your presence will start showing up when you `GET api.bracelet.oriaxen.com/v1/users/:your_id`. It's that easy.
+Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your presence will start showing up when you `GET bracelet.rest/api/v1/users/:your_id`. It's that easy.
 
 ## Table of Contents
 
@@ -30,13 +30,13 @@ Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your pr
 
 The Bracelet community has worked on some pretty cool projects that allows you to extend the functionality of Bracelet. PR to add a project!
 
-[bracelet.py](https://github.com/lecanact/bracelet.py) - Modern wrapper for the Bracelet API written in Python.\
+[bracelet.py](https://github.com/lecanact/bracelet.py) - Modern wrapper for the Bracelet API written in Python.
 
 ## API Docs
 
 #### Getting a user's presence data
 
-`GET https://api.bracelet.oriaxen.com/v1/users/:user_id`
+`GET https://bracelet.rest/api/v1/users/:user_id`
 
 Example response:
 
@@ -64,9 +64,9 @@ Example response:
       "error": "KV is not setup or enabled in this Bracelet Instance."
     },
     "user_status": {
-      "activity": "playing YapX",
+      "activity": "playing YapperX",
       "activity_since": "2026-12-28T22:46:04.842Z",
-      "status": "idle",
+      "status": "online",
       "status_since": "2026-12-28T23:53:02.665615+00:00"
     }
   },
@@ -109,7 +109,7 @@ When making Bracelet KV API requests, set an `Authorization` header with the API
 
 ##### HTTP
 
-`PUT https://api.bracelet.oriaxen.com/v1/users/:user_id/kv/:key`
+`PUT https://bracelet.rest/api/v1/users/:user_id/kv/:key`
 The value will be set to the body of the request. The body can be any type of data, but it will be string-encoded when set in Bracelet KV.
 
 #### Setting multiple key->value pairs
@@ -120,7 +120,7 @@ Not yet implemented
 
 ##### HTTP
 
-`PATCH https://api.bracelet.oriaxen.com/v1/users/:user_id/kv`
+`PATCH https://bracelet.rest/api/v1/users/:user_id/kv`
 The user's KV store will be merged with the body of the request. Conflicting keys will be overwritten. The body must be keyvalue pair object with a maximum depth of 1.
 
 #### Deleting a key
@@ -131,7 +131,7 @@ The user's KV store will be merged with the body of the request. Conflicting key
 
 ##### HTTP
 
-`DELETE https://api.bracelet.oriaxen.com/v1/users/:user_id/kv/:key`
+`DELETE https://bracelet.rest/api/v1/users/:user_id/kv/:key`
 
 ## Quicklinks
 
@@ -139,7 +139,7 @@ Bracelet quicklinks allow you to easily access resources from Yapin', such as pr
 
 ### User Icons
 
-`https://api.bracelet.oriaxen.com/<id>.<file_type>`
+`https://bracelet.rest/api/<id>.<file_type>`
 Where `id` is the Yapin' UserID you want the icon of. `file_type` can be one of: `png`, `gif`, `webp`, `jpg`, or `jpeg`
 
 ## Self-host with PM2
