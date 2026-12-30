@@ -380,7 +380,7 @@ def del_kv(msg):
 @app.route("/favicon.ico", methods=["GET"], subdomain="api")
 @app.route("/favicon.ico", methods=["GET"])
 def favicon():
-    return redirect("https://our-websites.github.io/cdn.shapes.lol/bracelet/logo.png")
+    return redirect("https://our-websites.github.io/cdn.shapes.lol/bracelet/favicon.ico")
 
 @app.route("/<nf>", methods=["GET"], subdomain="<subdomain>")
 def nf_1(nf, subdomain):
