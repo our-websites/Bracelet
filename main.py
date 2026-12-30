@@ -432,7 +432,7 @@ def bracelet_api_name(Username):
             print(e)
         return jsonify(data)
     if not MemberData and len(API_INFO['Servers']) >= 1:
-        data = {"error": {"code": "user_not_monitored", "message": f"{Username} is not being monitored by Bracelet", "success": False}
+        data = {"error": {"code": "user_not_monitored", "message": f"{Username} is not being monitored by Bracelet"}, "success": False}
     elif MemberData and len(API_INFO['Servers']) >= 1:
         data = MemberData
     else:
