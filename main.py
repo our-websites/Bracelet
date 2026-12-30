@@ -1,4 +1,4 @@
-import yapper, os, sys, time
+import yapper, os, sys, time, secrets, re
 from pathlib import Path
 from threading import Thread
 from dotenv import load_dotenv
@@ -29,6 +29,7 @@ Servers = {}
 ws_subscribers = {}
 ws_last_state = {}
 
+KEY_REGEX = re.compile(r"^[a-zA-Z0-9_]{1,255}$")
 
 VARS = {}
 
@@ -75,15 +76,21 @@ API_BASE_URL = VARS["API_BASE_URL"]
 INVITE_URL = VARS["INVITE_URL"]
 PORT = VARS["SERVER_PORT"]
 APPROVED_SERVERS = {str(id) for id in VARS["APPROVED_SERVERS"].split(',')}
-KV = True if VARS["KV"] == True or VARS["KV"].strip().lower() in ("true" or "yes" or "y" or "on" or "enabled") else False
-DEBUG = True if VARS["DEBUG"] == True or str(VARS["DEBUG"].strip().lower()) in ("true" or "yes" or "y" or "on" or "enabled") else False
+KV = True if VARS["KV"] == True or VARS["KV"].strip().lower() in ("true", "yes", "y", "on", "enabled") else False
+DEBUG = True if VARS["DEBUG"] == True or str(VARS["DEBUG"].strip().lower()) in ("true", "yes", "y", "on", "enabled") else False
 global kv_client
 
 if KV == True:
     try:
         from cloudflare import Cloudflare
-        KV_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database # We've decided on using D1 instead of KV, it seems easier to work with for users, aswell as KV is very limited on what it can and can't do.
-        KV_SQL = "CREATE TABLE 'Bracelet KV';" # W.I.P
+        KV_client = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN")).d1.database
+        KV_SQL = """
+        CREATE TABLE IF NOT EXISTS bracelet_kv (
+            UserID TEXT PRIMARY KEY,
+            API_Key TEXT UNIQUE,
+            kv_data TEXT NOT NULL DEFAULT '{}'
+        );
+        """
         KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), sql=KV_SQL)
     except Exception as e:
         KV = False
@@ -145,6 +152,13 @@ def SyncMembers():
             if DEBUG == True:
                 print(f"[Bracelet] {srv.get('name', 'Unknown Server')}: {srv_data.get('member_count', 0)} {'User' if srv_data.get('member_count', 0) == 1 else 'Users'} Monitored.")
             count += srv_data.get("member_count", 0)
+            if KV == True and KV_client:
+                for member in bot.members(srv.get('id')):
+                    KV_client.query(
+                        database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+                        sql="INSERT OR IGNORE INTO bracelet_kv (UserID, kv_data) VALUES (?, '{}')",
+                        params=[str(member['id'])]
+                    )
         print(f"[Bracelet] Total Monitored Users: {count} {'User' if count == 1 else 'Users'}")
         print(f"[Bracelet] Total Monitored Servers: {len(API_INFO['Servers'])} {'Server' if len(API_INFO['Servers']) == 1 else 'Servers'}")
         return count
@@ -153,6 +167,13 @@ def SyncMembers():
             print("[Bracelet] No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?")
         return "No Servers Found? Maybe Yapin' Is Down Or You Configured Something Wrong, Or You Haven't Set An Approved Server?"
     return "Failed To Sync Members."
+
+@app.after_request
+def disable_api_cache(response):
+    if request.path.startswith(("/v1/", "/api/")) or request.host.startswith("api."):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 @bot.on("ready")
 def on_bot_start(bot_data):
@@ -164,11 +185,6 @@ def on_bot_start(bot_data):
         if DEBUG == True:
             print(f"[Bracelet] Status Set Error: {e}")
         pass
-    if KV == True and KV_client:
-        for m in API_INFO['Servers'][0]['Members']:
-            if DEBUG == True:
-                print(m)
-            KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABSE_ID"), sql=f"INSERT INTO 'Bracelet KV' ('UserID') VALUES({m['id']}) ON CONFLICT DO NOTHING")
 
 @bot.on("member_join")
 def Member_Join():
@@ -193,18 +209,16 @@ def pretty_format(user_data: BraceletData):
     del data['user']['avatar_path']
     del data['user']['banner_path']
     del data['status']
-    # Set "status" to "online" if the bot itself is being requested.
-    if str(bot.me['id']) == str(user_data['user']['id']):
-        data['user_status']['status'] = "online"
+    # Set "status" to "online" if the bot itself is being requested. (OUTDATED NOW THAT WE CAN GET THE BOT'S ACTUAL STATUS)
+    #if str(bot.me['id']) == str(user_data['user']['id']):
+    #    data['user_status']['status'] = "online"
     if user_data['status']['activity'] is not None:
         data['user_status']['activity'] = f"{user_data['status']['activity']['type']} {user_data['status']['activity']['name']}"
         data['user_status']['activity_since'] = user_data['status']['activity']['since']
     data['user_status']['status'] = user_data['status']['status']
     data['user_status']['status_since'] = user_data['status']['online_since']
     # (optional) Check if the user has KV data and add it to the table if there is KV data set.
-    data['kv'] = bracelet_kv(user_data['user']['id']) if KV == True else {"error": "KV is not setup or enabled in this Bracelet Instance."}
-    if data['kv'] == None:
-        return None
+    data['kv'] = bracelet_kv(user_data['user']['id'])
     for badge in user_data['user']['badges']:
         if badge == ('bot' or 'verified_bot'):
             data['user']['object'] = 'bot'
@@ -228,28 +242,57 @@ def bracelet_data(UserID=None, Username=None):
         return None
     if DEBUG == True:
         print("[Bracelet] Searching For:", UserID or Username)
-    if not (UserID or Username): info = {"data": 'No UserID or Username Provided.', "success": False}
-    Server = GetUserServers(bot.user(Username)['id'])[0] if Username else GetUserServers(UserID)[0]
+    if not (UserID or Username):
+        return {"data": "No UserID or Username Provided.", "success": False}
+    target_id = UserID if UserID else Username
+    user_servers = GetUserServers(target_id)
+    if not user_servers:
+        return None
+    Server = user_servers[0]
     if Username:
         info = pretty_format({"status": bot.get_presence(Server['id'], Username), "user": bot.user(Username), "kv": {}})
-        #info = {"data": f'Not Implemented Yet ({Username})', "success": False}
     elif UserID:
-        info = pretty_format({"status": bot.get_presence(Server['id'], UserID),"user": bot.user(UserID), "kv": {}})
-        #return jsonify({"data": f'Not Implemented Yet ({UserID})', "success": False})
+        info = pretty_format({"status": bot.get_presence(Server['id'], UserID), "user": bot.user(UserID), "kv": {}})
     else:
         info = {"data": "No Data Found Or Provided.", "success": False}
     return info
 
 def bracelet_kv(UID):
     if KV == False:
-        return None
-    kv_data = {}
+        return {"error": "KV is not setup or enabled in this Bracelet Instance."}
     try:
-        kv_data = KV_client.query(database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"), sql=f"SELECT KV FROM 'Bracelet KV' WHERE UserID = {UID}")
+        res = KV_client.query(
+            database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+            sql="SELECT kv_data FROM bracelet_kv WHERE UserID = ?",
+            params=[str(UID)]
+        )
+        rows = res.result[0].results if hasattr(res, "result") else res["result"][0]["results"]
+        if not rows:
+            return {}
+        raw = rows[0].get("kv_data") if isinstance(rows[0], dict) else getattr(rows[0], "kv_data", "{}")
+        parsed = app.json.loads(raw) if raw else {}
+        return parsed if isinstance(parsed, dict) else {}
     except Exception as e:
-        print("[Bracelet]", e)
-        return None
-    return {"COMING": "SOON"}
+        if DEBUG == True:
+            print("[Bracelet] KV read error:", e)
+        return {}
+
+def save_kv(UID, kv_dict):
+    KV_client.query(
+        database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+        sql="INSERT INTO bracelet_kv (UserID, kv_data) VALUES (?, ?) ON CONFLICT(UserID) DO UPDATE SET kv_data = excluded.kv_data",
+        params=[str(UID), app.json.dumps(kv_dict or {})]
+    )
+    if str(UID) in ws_subscribers:
+        res = bracelet_data(UserID=str(UID))
+        if res and res.get("success"):
+            ws_last_state[str(UID)] = res["data"]
+            payload = app.json.dumps({"op": 0, "t": "PRESENCE_UPDATE", "d": res["data"]})
+            for client in list(ws_subscribers.get(str(UID), set())):
+                try:
+                    client.send(payload)
+                except Exception:
+                    ws_subscribers[str(UID)].discard(client)
 
 @bot.command("bracelet", "Get The Bracelet Info Of A User", options=[{"name": "user", "type": "user", "required": False}])
 def bracelet_command(msg):
@@ -262,17 +305,72 @@ def bracelet_command(msg):
     data = data['data'] # We don't need to pass in the WHOLE JSON table, I will eventually make this an embed dw. (If I ever learn how to make a nice looking embed.) Feel free to open a PR adding a embed.
     msg.reply(data)
 
-@bot.command("set", "Coming Soon!")
-def set_kv(msg):
-    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
-
-@bot.command("get", "Coming Soon!")
-def get_kv(msg):
-    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
-
-@bot.command("apikey", "Coming Soon!")
+@bot.command("apikey", "Generate a Bracelet KV API key")
 def generate_key(msg):
-    msg.ephemeral("W.I.P") if KV == True else msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
+    if KV == False:
+        return msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
+    uid = str(msg.author_id)
+    new_key = f"br_{secrets.token_urlsafe(32)}"
+    KV_client.query(
+        database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+        sql="INSERT INTO bracelet_kv (UserID, API_Key, kv_data) VALUES (?, ?, '{}') ON CONFLICT(UserID) DO UPDATE SET API_Key = excluded.API_Key",
+        params=[uid, new_key]
+    )
+    msg.ephemeral(f"Your Bracelet API key (keep this private!):\n`{new_key}`")
+
+@bot.command("set", "Set a key-value pair in Bracelet KV", options=[
+    {"name": "key", "type": "string", "required": True},
+    {"name": "value", "type": "string", "required": True}
+])
+def set_kv(msg):
+    if KV == False:
+        return msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
+    uid = str(msg.author_id)
+    key = str(msg.options.get("key", ""))
+    val = str(msg.options.get("value", ""))
+    if not KEY_REGEX.match(key):
+        return msg.ephemeral("Keys can only contain letters, numbers, and underscores (max 255 chars).")
+    if len(val) > 30000:
+        return msg.ephemeral("Values can be 30,000 characters maximum.")
+    current_kv = bracelet_kv(uid)
+    if key not in current_kv and len(current_kv) >= 512:
+        return msg.ephemeral("You have reached the maximum of 512 KV pairs.")
+    current_kv[key] = val
+    save_kv(uid, current_kv)
+    msg.ephemeral(f"Set `{key}` to `{val}`")
+
+@bot.command("get", "Get a value from Bracelet KV", options=[
+    {"name": "key", "type": "string", "required": True}
+])
+def get_kv(msg):
+    if KV == False:
+        return msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
+    uid = str(msg.author_id)
+    key = str(msg.options.get("key", ""))
+    current_kv = bracelet_kv(uid)
+    if key not in current_kv:
+        return msg.ephemeral(f"Key `{key}` not found.")
+    msg.ephemeral(f"`{key}`: `{current_kv[key]}`")
+
+@bot.command("del", "Delete a key from Bracelet KV", options=[
+    {"name": "key", "type": "string", "required": True}
+])
+def del_kv(msg):
+    if KV == False:
+        return msg.ephemeral("KV is not setup or enabled on this Bracelet Instance.")
+    uid = str(msg.author_id)
+    key = str(msg.options.get("key", ""))
+    current_kv = bracelet_kv(uid)
+    if key not in current_kv:
+        return msg.ephemeral(f"Key `{key}` not found.")
+    del current_kv[key]
+    save_kv(uid, current_kv)
+    msg.ephemeral(f"Deleted `{key}`.")
+    
+@app.route("/favicon.ico", methods=["GET"], subdomain="api")
+@app.route("/favicon.ico", methods=["GET"])
+def favicon():
+    return redirect("https://our-websites.github.io/cdn.shapes.lol/bracelet/logo.png")
 
 @app.route("/<nf>", methods=["GET"], subdomain="<subdomain>")
 def nf_1(nf, subdomain):
@@ -324,15 +422,9 @@ def bracelet_api_name(Username):
         return jsonify(data)
     try:
         if len(Users) >= 2:
-            User = None
-            for u in Users:
-                if Users[(len(Users)-1)]['id'] == u['id']:
-                    User += f"or {u['username']}"
-                elif User == None:
-                    User = f"{u['username']}, "
-                else:
-                    User += f"{u['username']}, "
-            return jsonify({"data": f"Please Search For Either {User} To See Their BraceletData", "success": True})
+            names = [u['username'] for u in Users]
+            formatted_users = f"{', '.join(names[:-1])}, or {names[-1]}"
+            return jsonify({"data": f"Please Search For Either {formatted_users} To See Their BraceletData", "success": True})
         if Users and Users[0]:
             MemberData = bracelet_data(Users[0]['id'])
     except Exception as e:
@@ -367,17 +459,92 @@ def bracelet_api_id(UserID):
         pass
     return jsonify(data)
 
+def check_kv_auth(UserID):
+    if KV == False:
+        return jsonify({"data": "KV is not setup or enabled in this Bracelet Instance.", "success": False}), 503
+    token = request.headers.get("Authorization", "").strip()
+    if not token:
+        return jsonify({"data": "Missing Authorization header.", "success": False}), 401
+    res = KV_client.query(
+        database_id=os.environ.get("CLOUDFLARE_DATABASE_ID"),
+        sql="SELECT API_Key FROM bracelet_kv WHERE UserID = ?",
+        params=[str(UserID)]
+    )
+    rows = res.result[0].results if hasattr(res, "result") else res["result"][0]["results"]
+    stored_key = rows[0].get("API_Key") if rows and isinstance(rows[0], dict) else (getattr(rows[0], "API_Key", None) if rows else None)
+    if not stored_key or not secrets.compare_digest(stored_key, token):
+        return jsonify({"data": "Invalid API key.", "success": False}), 403
+    return None
+
+@app.route("/api/v1/users/<UserID>/kv/<Key>", methods=["PUT", "DELETE"])
+@app.route("/v1/users/<UserID>/kv/<Key>", methods=["PUT", "DELETE"], subdomain="api")
+def bracelet_kv_single(UserID, Key):
+    auth_err = check_kv_auth(UserID)
+    if auth_err:
+        return auth_err
+    if not KEY_REGEX.match(Key):
+        return jsonify({"data": "Invalid key format.", "success": False}), 400
+    current_kv = bracelet_kv(UserID)
+    if request.method == "PUT":
+        val = request.get_data(as_text=True)
+        if len(val) > 30000:
+            return jsonify({"data": "Values can be 30,000 characters maximum.", "success": False}), 400
+        if Key not in current_kv and len(current_kv) >= 512:
+            return jsonify({"data": "Maximum of 512 KV pairs reached.", "success": False}), 400
+        current_kv[Key] = val
+        save_kv(UserID, current_kv)
+        return "", 204
+    elif request.method == "DELETE":
+        if Key in current_kv:
+            del current_kv[Key]
+            save_kv(UserID, current_kv)
+        return "", 204
+
+@app.route("/api/v1/users/<UserID>/kv", methods=["PATCH"])
+@app.route("/v1/users/<UserID>/kv", methods=["PATCH"], subdomain="api")
+def bracelet_kv_patch(UserID):
+    auth_err = check_kv_auth(UserID)
+    if auth_err:
+        return auth_err
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"data": "Request body must be a JSON object.", "success": False}), 400
+    current_kv = bracelet_kv(UserID)
+    for k, v in body.items():
+        if not KEY_REGEX.match(str(k)):
+            return jsonify({"data": f"Invalid key: {k}", "success": False}), 400
+        if isinstance(v, (dict, list)):
+            return jsonify({"data": "Body must be a key-value object with a maximum depth of 1.", "success": False}), 400
+        s_val = str(v)
+        if len(s_val) > 30000:
+            return jsonify({"data": f"Value for '{k}' exceeds 30,000 characters.", "success": False}), 400
+        current_kv[str(k)] = s_val
+    if len(current_kv) > 512:
+        return jsonify({"data": "Maximum of 512 KV pairs reached.", "success": False}), 400
+    save_kv(UserID, current_kv)
+    return "", 204
+
+@app.route("/api/<UserID>.<FileType>", methods=["GET"])
+@app.route("/<UserID>.<FileType>", methods=["GET"], subdomain="api")
+def bracelet_quicklink(UserID, FileType):
+    if FileType.lower() not in {"png", "gif", "webp", "jpg", "jpeg"}:
+        return jsonify({"data": "Invalid file type. Allowed: png, gif, webp, jpg, jpeg.", "success": False}), 400
+    if not bot.is_ready:
+        return api_index()
+    res = bracelet_data(UserID=UserID)
+    if not res or not res.get("success"):
+        return jsonify({"data": "User is not monitored by Bracelet", "success": False}), 404
+    avatar_url = res["data"]["user"].get("avatar_url")
+    if not avatar_url:
+        return jsonify({"data": "User does not have an avatar set.", "success": False}), 404
+    return redirect(avatar_url)
+
 @app.route("/static/<file>", methods=["GET"])
 def serve_static(file):
     try:
         return send_file(f"{MAIN_DIR / 'static'}/{file}")
     except Exception:
         return "File Not Found", 404
-
-@app.route("/favicon.ico", methods=["GET"], subdomain="api")
-@app.route("/favicon.ico", methods=["GET"])
-def favicon():
-    return redirect("https://our-websites.github.io/cdn.shapes.lol/bracelet/logo.png")
 
 def handle_socket(ws):
     subscribed_ids = set()
