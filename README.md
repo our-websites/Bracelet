@@ -8,7 +8,7 @@ You can use Bracelet's API without deploying anything yourself - but if you want
 
 ## Get started in < 10 seconds
 
-Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your presence will start showing up when you `GET bracelet.rest/api/v1/users/:your_id`. It's that easy.
+Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your presence will start showing up when you `GET bracelet.rest/v1/users/:your_id`. It's that easy.
 
 ## Table of Contents
 
@@ -58,16 +58,17 @@ Example response:
       "bio": "Just a small developer/youtuber\nMore about me: https://leandre.spook.oriaxen.com (Check out Spook!)",
       "pronouns": "he/him",
       "avatar_url": "https://files.yapper.website/avatars/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793004658462-e2crn9-t.webp",
+      "avatar_decoration_url": "https://files.yapper.website/avatars/939905be-8d99-4f89-bd0b-7d486787e3ce/r2-1792624679754-512mpr.png",
       "banner_url": "https://files.yapper.website/banners/448b2ed4-d03e-4dee-857c-14e03d3f688c/r2-1793002730758-40xxfw.webp"
     },
     "kv": {
-      "error": "KV is not setup or enabled in this Bracelet Instance."
+      "Location": "United States"
     },
     "user_status": {
       "activity": "playing YapperX",
-      "activity_since": "2026-12-28T22:46:04.842Z",
+      "activity_since": "2026-12-31T17:22:59.755Z",
       "status": "online",
-      "status_since": "2026-12-28T23:53:02.665615+00:00"
+      "status_since": "2026-12-31T20:04:54.680664+00:00"
     }
   },
   "success": true
@@ -109,7 +110,7 @@ When making Bracelet KV API requests, set an `Authorization` header with the API
 
 ##### HTTP
 
-`PUT https://bracelet.rest/api/v1/users/:user_id/kv/:key`
+`PUT https://bracelet.rest/v1/users/:user_id/kv/:key`
 The value will be set to the body of the request. The body can be any type of data, but it will be string-encoded when set in Bracelet KV.
 
 #### Setting multiple key->value pairs
