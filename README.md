@@ -2,13 +2,13 @@
 
 # 🏷️ Expose your Yapin' presence to a RESTful API in less than 10 seconds
 
-Bracelet is a service that makes it super easy to export your live Yapin' presence to an API endpoint (`bracelet.rest/v1/users/:your_id`) (see below) for you to use wherever you want - for example, I use this to display what I'm doing. It also acts as a globally-accessible realtime KV store which you can update from the Bracelet Yapin' bot or from the Bracelet API.
+Bracelet is a service that makes it super easy to export your live Yapin' presence to an API endpoint (`bracelet.rest`) (see below) for you to use wherever you want - for example, I use this to display what I'm doing. It also acts as a globally-accessible realtime KV store which you can update from the Bracelet Yapin' bot or from the Bracelet API.
 
 You can use Bracelet's API without deploying anything yourself - but if you want to self host it, you have the option to, though it'll require a tiny bit of configuration.
 
 ## Get started in < 10 seconds
 
-Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your presence will start showing up when you `GET bracelet.rest/v1/users/:your_id`. It's that easy.
+Just [join this Yapin' server](https://www.yapin.gg/invite/bracelet) and your presence will start showing up when you `GET bracelet.rest/v1/user/:your_username` or `GET bracelet.rest/v1/users/:your_id`. It's that easy.
 
 ## Table of Contents
 
